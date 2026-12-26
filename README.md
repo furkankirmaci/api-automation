@@ -95,6 +95,6 @@ An `Authorization` header that you set yourself is never replaced. To use a toke
 
 The interface in `src/` is React and TypeScript. The small Node server in `server/` sends the requests, because browsers may not call most APIs directly. It accepts connections from your own computer only. The first version, in Python, is in `legacy/`.
 
-## License
+## Questions and ideas
 
-This tool is provided as-is for general API testing and automation. Use at your own risk.
+Something does not work, or you miss a feature? [Open an issue](https://github.com/furkankirmaci/api-automation/issues) and describe what you tried. Please leave out passwords and tokens.
