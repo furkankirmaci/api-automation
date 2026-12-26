@@ -98,3 +98,7 @@ The interface in `src/` is React and TypeScript. The small Node server in `serve
 ## Questions and ideas
 
 Something does not work, or you miss a feature? [Open an issue](https://github.com/furkankirmaci/api-automation/issues) and describe what you tried. Please leave out passwords and tokens.
+
+## License
+
+[MIT](LICENSE)
