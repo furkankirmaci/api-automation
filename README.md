@@ -32,12 +32,10 @@ Click any request to change it, send it alone, or see exactly what was sent and 
 
 ## What it does
 
-| | |
-|---|---|
-| **Runs** | Set a pause between requests, stop at the first failure, run again |
-| **Editing** | Method, URL, path and query values, headers and body, with variables such as `{{baseUrl}}` |
-| **Export** | Save the edited collection for Postman. What the app does not use, such as scripts and examples, stays in the file |
-| **Log** | Copy or export a run as text, with passwords and tokens hidden |
+- **Runs:** Set a pause between requests, stop at the first failure, run again
+- **Editing:** Method, URL, path and query values, headers and body, with variables such as `{{baseUrl}}`
+- **Export:** Save the edited collection for Postman. What the app does not use, such as scripts and examples, stays in the file
+- **Log:** Copy or export a run as text, with passwords and tokens hidden
 
 ## How logins work
 
