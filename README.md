@@ -1,104 +1,72 @@
-# API Test Automation Tool
+# API Automation
 
-A zero-config, GUI-based API runner for Postman collections. Import a collection, pick endpoints, and run single requests or full automations with dynamic data and XSRF handling.
+Run Postman collections on your own computer. Import a collection, send its requests one by one, or line them up and run them all. Login tokens carry over from one request to the next.
 
-<img width="1917" height="1048" alt="image" src="https://github.com/user-attachments/assets/dd29e15f-fdcf-4156-9de8-37868ba8bd1f" />
-
+![The app after a run: requests on the left, the request and its response in the middle, the run on the right](docs/screenshot.png)
 
 ## Quick start
 
-Requirements:
-- Python 3.8+
-- Windows, macOS, or Linux
+You need [Node.js](https://nodejs.org) 20 or newer.
 
-Install dependencies:
 ```bash
-pip install -r requirements.txt
+npm install
+npm start
 ```
 
-Run the app:
+The app opens at http://127.0.0.1:4173. Set `PORT` to use another port.
+
+To try it without an API of your own, start the demo API in a second terminal and choose **Try the example** in the app:
+
 ```bash
-python api_automation_tool.py
+npm run demo
 ```
 
 ## What you can do
 
-- Import a Postman collection and browse categories/subcategories
-- Load a method’s request as an editable template (headers, body, params)
-- Send one-off requests from the builder
-- Queue multiple methods and Run Automation (re-usable between runs)
-- Store and auto-apply XSRF tokens across requests
-- Export logs, copy results, and save per-field edits
+- **Import** a Postman collection (v2.0 or v2.1) with the button or by dropping the file, and choose the folders you want
+- **Edit** the method, URL, query, headers and body of each request. Edits are kept in your browser
+- **Send** a request and read the response, its headers, and exactly what was sent
+- **Run** requests in sequence: drag to reorder, set a pause, stop at the first failure, run again
+- **Use variables** such as `{{baseUrl}}` in URLs, headers and bodies
+- **Export** the edited collection back to Postman, or the log as text
 
-## Using the UI
+A request passes when its status is below 400.
 
-1) Import Collection
-- Click “Import”, select a Postman collection JSON
-- All folders and requests are parsed; duplicates are preserved (e.g., “Login (2)”) 
-- “Remove” clears the imported collection and UI state
+## Logins
 
-2) Select and Load Methods
-- Choose a category on the left; methods appear below
-- Click a method, then “Load Template” to populate the builder
+Put the login request first. The app then does the rest:
 
-3) Build and Send Requests
-- Method: GET/POST/PUT/DELETE
-- URL: uses Base URL + Path (never paste a full URL into Path)
-- Headers/Body are JSON format; Query Parameters are URL-encoded format (param1=value1&param2=value2); click Save to persist each field
-- Send Request to execute immediately
+- A `token`, `access_token` or `accessToken` in a JSON response is sent as `Authorization: Bearer …` with the next requests
+- An `XSRF-TOKEN` header or cookie is sent as `X-XSRF-TOKEN`
+- Cookies are kept and sent back to their own server
+- An empty `{{authToken}}` or `{{xsrf_token}}` variable is filled with these tokens
 
-4) Automation
-- Click Add to queue the currently loaded method (with your saved edits)
-- Reorder with ↑/↓; Remove to unqueue
-- Run Automation executes top-to-bottom and can be re-run without rebuilding the list
+An `Authorization` header that you set yourself is never replaced. Tokens are added to requests to every server in the collection, so clear them under **Variables** before you switch to another API. They are forgotten when you reload the page.
 
-## Authentication handling
+## Good to know
 
-- **Bearer Tokens**: Automatically extracted from login responses and added to all requests
-- **XSRF Tokens**: Extracted from response headers, cookies, or Set-Cookie
-- **Smart Headers**: If a header contains `{{xsrf_token}}` or `{{authToken}}`, it is replaced automatically
-- **Tip**: Place a login/auth step first in Automation so protected endpoints succeed
-
-## Working with collections
-
-Supported Postman features:
-- Folders and nested folders (rendered as categories and subcategories)
-- Request name, method, URL, headers, body (raw/form-data), query params
-- Duplicate names preserved by suffixing: “Name (2)”, “Name (3)”, …
-
-Cleaning Postman variables:
-- Variables like `{{baseUrl}}`, `{{url}}`, etc. are removed from URLs
-- Paths are normalized so exported and built URLs are valid
-
-## Exporting results
-
-- Use “Export” in Results to save a full, timestamped log
-- “Copy” places the log onto the clipboard
-
-## Tips
-
-- Use Base URL for the host and scheme; put only the endpoint path in Path
-- For DELETE: both Body and Params are supported
-- Each request has a 30s timeout; SSL verification is disabled for convenience
+- TLS certificates are not checked unless you turn that on under **Variables**. This suits test servers with their own certificate
+- A request is given up after 30 seconds
+- Your collection, including any passwords in it, is stored in your browser. **Remove** deletes it
+- Not supported: Postman scripts, file uploads, and logins other than bearer token and API key. The app tells you when a collection uses them
 
 ## Troubleshooting
 
-- Missing or invalid XSRF token (403)
-  - Ensure a login/auth request runs before protected endpoints
-  - Confirm the server issues `XSRF-TOKEN` in headers/cookies
-- Path builds a wrong URL
-  - Keep only `/rest/...` in Path; put `https://host` in Base URL
-- Duplicate methods not visible
-  - Ensure you selected the parent category; the tool lists all nested methods and preserves duplicates with numeric suffixes
+- **401 or 403**: run the login first, and check that no logout comes before the request
+- **"The URL has no server"**: give `baseUrl` a value under **Variables**
+- **"Is the server running?"**: the app reached no server at that address
 
-## Contributing
+## Development
 
-Contributions are welcome. Typical areas:
-- Parser improvements for more Postman formats
-- Additional auth flows (OAuth2, JWT helpers)
-- Better export/report formats
+```bash
+npm run dev     # reloads when you change the code
+npm run check   # types
+npm test
+```
 
-Please open an issue describing the change before submitting a PR.
+The interface is React and TypeScript in `src/`. A small Node server in `server/` sends the requests, because a browser may not call most APIs directly. It accepts connections from your own computer only.
+
+The first version, written in Python, is in `legacy/`.
 
 ## License
 

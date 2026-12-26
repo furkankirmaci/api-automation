@@ -1,0 +1,30 @@
+{
+  "name": "api-automation",
+  "version": "2.0.0",
+  "description": "Run Postman collections one request at a time or as an automated sequence",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "vite build --logLevel warn && node server/index.mjs --open",
+    "dev": "node server/index.mjs --dev",
+    "demo": "node demo/server.mjs",
+    "check": "tsc --noEmit",
+    "test": "node --import tsx --test test/lib.test.ts test/server.test.ts"
+  },
+  "devDependencies": {
+    "@codemirror/lang-json": "^6.0.2",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@uiw/react-codemirror": "^4.25.15",
+    "@vitejs/plugin-react": "^4.7.0",
+    "expect": "^30.5.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6"
+  }
+}
