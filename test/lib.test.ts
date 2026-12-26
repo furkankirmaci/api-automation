@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { expect } from 'expect';
-import { exportCollection, importCollection, splitQuery } from '../src/lib/postman';
+import { toText } from '../src/lib/log';
+import { exportCollection, importCollection, splitQuery, upgrade } from '../src/lib/postman';
 import { addLogin, build, findTokens } from '../src/lib/request';
-import { type ApiRequest, type Json, type Login, row } from '../src/lib/types';
+import { type ApiRequest, type Json, type Login, type Result, row } from '../src/lib/types';
 
 const none: Login[] = [];
 const request = (over: Partial<ApiRequest> = {}): ApiRequest => ({
@@ -137,7 +138,7 @@ describe('export of what the app does not show', () => {
     expect(c.requests.map((r) => r.autoToken)).toEqual([true, true, false]);
     c.requests[1].autoToken = false;
     c.requests[1].headers = [];
-    expect(importCollection(exportCollection(c)).collection.requests.map((r) => [r.autoToken, r.headers.length])).toEqual([[true, 2], [false, 0], [false, 0]]);
+    expect(importCollection(exportCollection(c)).collection.requests.map((r) => [r.autoToken, r.headers.length])).toEqual([[true, 3], [false, 0], [false, 0]]);
   });
 
   it('turns the login settings of format 2.0 into those of 2.1', () => {
@@ -230,4 +231,47 @@ it('finds tokens', () => {
 it('splits a query', () => {
   const { url, params } = splitQuery('http://x/a?b=c%20d&e&f=g=h#i');
   expect([url, ...params.map((p) => `${p.key}:${p.value}`)]).toEqual(['http://x/a', 'b:c d', 'e:', 'f:g=h']);
+});
+
+describe('Basic logins', () => {
+  const basic = { type: 'basic', basic: [{ key: 'password', value: '{{pw}}' }, { key: 'username', value: 'jö' }] };
+  const file = [{ name: 'r', request: { url: 'http://x.test/a', auth: basic } }];
+  it('sends the user name and password, and not a token from another login', () => {
+    const { collection, warnings } = load(file);
+    const { headers } = build(collection.requests[0], [row('pw', 'a:b')], [{ origin: 'http://x.test', bearer: 'T', xsrf: '' }]).request;
+    expect(warnings).toEqual([]);
+    expect(headers).toEqual([['Authorization', `Basic ${Buffer.from('jö:a:b').toString('base64')}`]]);
+    expect(exported(collection).item[0].request.auth).toEqual(basic);
+  });
+  it('leaves an encoded login as it is', () => {
+    expect(build(request({ headers: [row('Authorization', 'Basic amE6Yg==')] }), [], none).request.headers).toEqual([['Authorization', 'Basic amE6Yg==']]);
+  });
+  it('adds the login to a collection that an earlier version stored', () => {
+    const { collection } = load(file);
+    const old = { ...collection, version: undefined, requests: collection.requests.map((r) => ({ ...r, headers: [] })) };
+    expect(upgrade(old).requests[0].headers[0].value).toBe('Basic jö:{{pw}}');
+    expect(exported(upgrade(old)).item[0].request.auth).toEqual(basic);
+    const removed = { ...collection, requests: old.requests };
+    expect(upgrade(removed).requests[0].headers).toEqual([]);
+  });
+});
+
+it('asks for no cookies when the login is off', () => {
+  expect(build(request({ autoToken: false }), [], none).request.cookies).toBe(false);
+  expect(build(request(), [], none).request.cookies).toBeUndefined();
+});
+
+it('hides passwords and tokens in the log', () => {
+  const result = (sent: Partial<Result['sent']>, body = '', headers: [string, string][] = []): Result => ({
+    id: '1', at: 0, requestId: '1', name: 'r', sent: { method: 'POST', url: 'http://x.test/a', headers: [], ...sent },
+    answer: { status: 200, statusText: 'OK', headers, body, size: 1, ms: 1, url: '', redirects: [] },
+  });
+  const text = toText([
+    result({ body: '{"username":"admin","password":"hunter22","pin":1234}' }, '{"token":"TOKEN-1","token_type":"Bearer","user":{"id":7,"apiKey":"KEY-123"}}', [['Set-Cookie', 'sid=COOKIE-1; Path=/']]),
+    result({ url: 'http://x.test/echo/TOKEN-1?api_key=Q%2BSECRET&page=2', headers: [['Authorization', 'Bearer TOKEN-1'], ['Cookie', 'sid=COOKIE-1; b=COOKIE-2'], ['Accept', '*/*']] }, 'you sent TOKEN-1 and Q+SECRET'),
+    result({ body: 'user=me&password=FORMPASS&x=1' }, '<a><password>XMLPASS</password><name>n</name></a>'),
+    result({ body: '--b\r\nContent-Disposition: form-data; name="password"\r\n\r\nMULTIPASS\r\n--b--\r\n' }),
+  ]);
+  for (const secret of ['hunter22', '1234', 'TOKEN-1', 'KEY-123', 'COOKIE-', 'SECRET', 'FORMPASS', 'XMLPASS', 'MULTIPASS']) expect(text).not.toContain(secret);
+  for (const kept of ['"username": "admin"', '"token_type": "Bearer"', '"id": 7', 'sid=(hidden); Path=/', 'Bearer (hidden)', 'page=2', 'user=me', 'x=1', '<name>n</name>', '*/*']) expect(text).toContain(kept);
 });

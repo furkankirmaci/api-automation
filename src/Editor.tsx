@@ -118,7 +118,7 @@ export function Editor({ request: r, busy, onChange, onSend, onCancel, onQueue, 
             <Rows label="header" rows={r.headers} onChange={(headers) => onChange({ headers })} />
             <label className="check">
               <input type="checkbox" checked={r.autoToken !== false} onChange={(e) => onChange({ autoToken: e.target.checked })} />
-              Add the token that this server gave at login
+              Send the login: the token and the cookies of this server
             </label>
           </>
         )}

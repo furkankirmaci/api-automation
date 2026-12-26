@@ -21,6 +21,7 @@ const echo: http.RequestListener = async (req, res) => {
   for await (const chunk of req) body += chunk;
   if (url.pathname === '/away') return void res.writeHead(302, { Location: `${other}/echo` }).end();
   if (url.pathname === '/post') return void res.writeHead(302, { Location: '/echo' }).end();
+  if (url.pathname === '/enter') return void res.writeHead(302, { Location: '/echo', 'Set-Cookie': 'in=1; Path=/' }).end();
   if (url.pathname === '/keep') return void res.writeHead(307, { Location: '/echo' }).end();
   if (url.pathname === '/loop') return void res.writeHead(302, { Location: '/loop' }).end();
   if (url.pathname === '/slow') return;
@@ -54,6 +55,16 @@ it('keeps cookies, and only for their own server', async () => {
   await call('/login', {}, jar);
   expect((await call('/echo', {}, jar)).json.headers.cookie).toBe('s=1');
   expect(jar.header(new URL('http://example.com/'))).toBe('');
+});
+it('can leave the cookies out, but keeps new ones', async () => {
+  const jar = new CookieJar();
+  await call('/login', {}, jar);
+  expect((await call('/echo', { cookies: false }, jar)).json.headers.cookie).toBeUndefined();
+  const other = new CookieJar();
+  await call('/login', { cookies: false }, other);
+  expect((await call('/echo', {}, other)).json.headers.cookie).toBe('s=1');
+  // A login that redirects needs its new cookie at once
+  expect((await call('/enter', { cookies: false }, new CookieJar())).json.headers.cookie).toBe('in=1');
 });
 it('does not hand the login to another server on a redirect', async () => {
   const headers = { Authorization: 'Bearer x', 'X-A': '1' };

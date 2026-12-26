@@ -1,6 +1,6 @@
 {
   "name": "api-automation",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Run Postman collections one request at a time or as an automated sequence",
   "private": true,
   "type": "module",

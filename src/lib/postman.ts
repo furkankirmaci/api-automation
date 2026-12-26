@@ -52,8 +52,30 @@ export function importCollection(text: string): Imported {
   if (!requests.length) throw new Error('This collection has no requests.');
 
   const { item: _, ...source } = data;
-  const collection = { name: String(data.info?.name ?? 'Collection'), requests, variables: rows(data.variable), source, folders };
+  const collection = { name: String(data.info?.name ?? 'Collection'), requests, variables: rows(data.variable), version: VERSION, source, folders };
   return { collection, warnings: [...warnings] };
+}
+
+const VERSION = 2;
+
+/** Adds what an earlier version of the app did not read from the file: user names and passwords of Basic logins */
+export function upgrade(c: Collection): Collection {
+  if (c.version === VERSION) return c;
+  const requests = c.requests.map((r) => {
+    if (!r.source || r.headers.some((h) => h.key.toLowerCase() === 'authorization')) return r;
+    const login = readRequest(r.source, r.folders, loginAround(c, r.folders)).headers.find((h) => h.fromAuth && /^Basic /.test(h.value));
+    return login ? { ...r, headers: [...r.headers, login] } : r;
+  });
+  return { ...c, requests, version: VERSION };
+}
+
+const folderAt = (c: Collection, path: string[]) => c.folders?.find((f) => f.path.length === path.length && f.path.every((x, i) => x === path[i]))?.source;
+
+/** The login settings of the innermost folder that has some, or else of the collection */
+function loginAround(c: Collection, path: string[]): Json | undefined {
+  let auth: Json | undefined = c.source?.auth;
+  path.forEach((_, i) => (auth = folderAt(c, path.slice(0, i + 1))?.auth ?? auth));
+  return auth;
 }
 
 const requestOf = (item: Json): Json => (typeof item.request === 'string' ? { url: item.request } : item.request);
@@ -77,6 +99,9 @@ function readRequest(item: Json, folders: string[], inherited: Json | undefined,
   const has = (name: string) => headers.some((h) => h.key.toLowerCase() === name.toLowerCase());
   if (auth?.type === 'bearer') {
     if (!has('Authorization')) headers.push({ ...row('Authorization', `Bearer ${field('bearer', 'token')}`), fromAuth: true });
+  } else if (auth?.type === 'basic') {
+    // It is encoded when it is sent, because it may contain variables
+    if (!has('Authorization')) headers.push({ ...row('Authorization', `Basic ${field('basic', 'username')}:${field('basic', 'password')}`), fromAuth: true });
   } else if (auth?.type === 'apikey') {
     const key = { ...row(field('apikey', 'key'), field('apikey', 'value')), fromAuth: true };
     if (field('apikey', 'in') === 'query') query.push(key);
@@ -173,12 +198,11 @@ function decode(text: string): string {
 /** Writes format 2.1 with all edits. What was not edited stays as it was in the imported file. */
 export function exportCollection(c: Collection): string {
   const root: Json[] = [];
-  const folderAt = (path: string[]) => c.folders?.find((f) => f.path.length === path.length && f.path.every((x, i) => x === path[i]))?.source;
   const open = (path: string[]) => {
     let level = root;
     path.forEach((name, i) => {
       let folder = level.find((x) => x.item && x.name === name);
-      if (!folder) level.push((folder = { ...withAuth(folderAt(path.slice(0, i + 1))), name, item: [] }));
+      if (!folder) level.push((folder = { ...withAuth(folderAt(c, path.slice(0, i + 1))), name, item: [] }));
       level = folder.item;
     });
     return level;
@@ -187,9 +211,7 @@ export function exportCollection(c: Collection): string {
   const openAfter = (id?: string) => c.folders?.filter((f) => f.after === id).forEach((f) => open(f.path));
   openAfter();
   for (const r of c.requests) {
-    let auth: Json | undefined = c.source?.auth;
-    r.folders.forEach((_, i) => (auth = folderAt(r.folders.slice(0, i + 1))?.auth ?? auth));
-    open(r.folders).push(writeRequest(r, auth));
+    open(r.folders).push(writeRequest(r, loginAround(c, r.folders)));
     openAfter(r.id);
   }
   // Folders whose request was deleted
@@ -234,7 +256,7 @@ function writeRequest(r: ApiRequest, inherited: Json | undefined): Json {
   const params = own(r.params);
 
   const type = authOf(source, inherited)?.type;
-  const known = !type || ['bearer', 'apikey', 'noauth'].includes(type);
+  const known = !type || ['bearer', 'basic', 'apikey', 'noauth'].includes(type);
   let auth: Json | undefined;
   if (!known || (sameLogin && r.autoToken === before.autoToken)) auth = source.auth;
   else if (r.autoToken === false || (type && type !== 'noauth')) auth = { type: 'noauth' };

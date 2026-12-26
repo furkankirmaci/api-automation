@@ -26,7 +26,7 @@ export interface ApiRequest {
   form: Row[];
   /** Values for parts of the path such as :id */
   pathVars?: Row[];
-  /** Off: do not add the token of the server by itself, to test without a login */
+  /** Off: send neither the token nor the cookies of the server, to test without a login */
   autoToken?: boolean;
   /** The item of the imported file, so that an export keeps what this app does not show */
   source?: Json;
@@ -36,6 +36,8 @@ export interface Collection {
   name: string;
   requests: ApiRequest[];
   variables: Row[];
+  /** Raised when an import reads more than before, see upgrade() */
+  version?: number;
   /** The imported file without its items */
   source?: Json;
   /** The folders of the imported file without their items */
@@ -66,6 +68,8 @@ export interface Outgoing {
   /** A name may occur more than once */
   headers: [string, string][];
   body?: string;
+  /** False: without the cookies that the server set before */
+  cookies?: boolean;
 }
 
 export interface Answer {

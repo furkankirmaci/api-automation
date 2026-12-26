@@ -90,7 +90,7 @@ export function Response({ results, shown: r, busy, onShow, onClear, onCopy, onE
                 <Status result={r} />
                 {a && <span className="quiet">{`${time(a.ms)}, ${size(a.size)}`}</span>}
                 {tab === 'body' && text && (
-                  <button type="button" onClick={() => onCopy(text, 'Response')}>Copy</button>
+                  <button type="button" onClick={() => onCopy(text, 'Response copied')}>Copy</button>
                 )}
               </>
             )

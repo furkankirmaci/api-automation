@@ -1,6 +1,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import zlib from 'node:zlib';
+import { CookieJar } from './cookies.mjs';
 import { readBody } from './text.mjs';
 
 const MAX_BODY = 20 * 1024 * 1024;
@@ -8,14 +9,16 @@ const MAX_REDIRECTS = 10;
 const DECODERS = { gzip: zlib.gunzipSync, 'x-gzip': zlib.gunzipSync, deflate: zlib.inflateSync, br: zlib.brotliDecompressSync };
 
 /** Sends one request, follows redirects and keeps cookies. Throws an Error that a person can read. */
-export async function send({ method, url, headers = {}, body, verifyTls = false, timeout = 30_000 }, jar) {
+export async function send({ method, url, headers = {}, body, verifyTls = false, timeout = 30_000, cookies = true }, jar) {
   const started = performance.now();
   const signal = AbortSignal.timeout(timeout);
   let target = parse(url);
   headers = group(headers);
   const redirects = [];
+  // Without the cookies from before. Those that this request gets count for its redirects, and later.
+  const jars = cookies ? [jar] : [new CookieJar(), jar];
   for (;;) {
-    const res = await once({ method, target, headers, body, verifyTls, signal, timeout }, jar);
+    const res = await once({ method, target, headers, body, verifyTls, signal, timeout }, jars);
     const location = res.headers.location;
     if (![301, 302, 303, 307, 308].includes(res.status) || !location) {
       return { ...res, headers: res.list, list: undefined, url: target.href, redirects, ms: Math.round(performance.now() - started) };
@@ -60,14 +63,14 @@ function drop(headers, names) {
   for (const key of Object.keys(headers)) if (names.includes(key.toLowerCase())) delete headers[key];
 }
 
-function once({ method, target, headers, body, verifyTls, signal, timeout }, jar) {
+function once({ method, target, headers, body, verifyTls, signal, timeout }, jars) {
   return new Promise((resolve, reject) => {
     const has = (name) => Object.keys(headers).some((k) => k.toLowerCase() === name);
     const all = { ...headers };
     if (!has('accept')) all.Accept = '*/*';
     if (!has('accept-encoding')) all['Accept-Encoding'] = 'gzip, deflate, br';
     if (!has('user-agent')) all['User-Agent'] = 'api-automation/2';
-    const cookies = jar.header(target);
+    const cookies = jars[0].header(target);
     if (cookies && !has('cookie')) all.Cookie = cookies;
     if (body !== undefined && !has('content-length')) all['Content-Length'] = Buffer.byteLength(body);
 
@@ -87,7 +90,7 @@ function once({ method, target, headers, body, verifyTls, signal, timeout }, jar
             else chunks.push(chunk);
           });
           res.on('end', () => {
-            jar.store(target, res.headers['set-cookie'] ?? []);
+            for (const jar of jars) jar.store(target, res.headers['set-cookie'] ?? []);
             const list = [];
             for (let i = 0; i < res.rawHeaders.length; i += 2) list.push([res.rawHeaders[i], res.rawHeaders[i + 1]]);
             resolve({

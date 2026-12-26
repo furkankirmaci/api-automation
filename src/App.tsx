@@ -9,7 +9,7 @@ import { download } from './lib/download';
 import { toText } from './lib/log';
 import { type Imported, exportCollection, importCollection } from './lib/postman';
 import { addLogin, build, findTokens } from './lib/request';
-import { type Saved, save } from './lib/storage';
+import { type Saved, saveSoon } from './lib/storage';
 import { type ApiRequest, type Collection, type Login, type Result, newId, succeeded } from './lib/types';
 import { Dialog, IconButton, Rows, Theme } from './ui';
 
@@ -69,13 +69,13 @@ export function App({ saved }: { saved: Saved }) {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
   useEffect(() => {
-    const timer = setTimeout(() => {
-      save({ collection, selected, steps: steps.map((s) => s.requestId), delay, stopOnFailure, verifyTls, theme }).then((ok) => {
-        if (!ok) say('The browser could not store this collection. Export it before you close the page.', true);
-      });
-    }, 300);
-    return () => clearTimeout(timer);
+    saveSoon({ collection, selected, steps: steps.map((s) => s.requestId), delay, stopOnFailure, verifyTls, theme }, () =>
+      say('The browser could not store this collection. Export it before you close the page.', true),
+    );
   }, [collection, selected, steps, delay, stopOnFailure, verifyTls, theme]);
+
+  // Another tab took over
+  useEffect(() => () => abort.current?.abort(), []);
 
   const keepTokens = (value: Login[]) => {
     live.current.tokens = value;
@@ -193,7 +193,7 @@ export function App({ saved }: { saved: Saved }) {
 
   const copy = (text: string, what: string) =>
     navigator.clipboard.writeText(text).then(
-      () => say(`${what} copied`),
+      () => say(what),
       () => say('The browser did not allow copying.', true),
     );
 
@@ -292,8 +292,11 @@ export function App({ saved }: { saved: Saved }) {
                 }}
                 onClear={() => (setResults([]), setShownId(undefined))}
                 onCopy={copy}
-                onCopyLog={() => copy(toText(results), 'Log')}
-                onExport={() => download(`api-log-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.txt`, toText(results), 'text/plain')}
+                onCopyLog={() => copy(toText(results), 'Log copied, with passwords and tokens hidden')}
+                onExport={() => {
+                  download(`api-log-${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.txt`, toText(results), 'text/plain');
+                  say('Log exported, with passwords and tokens hidden');
+                }}
               />
             </div>
             <Runner

@@ -66,7 +66,7 @@ export function build(r: ApiRequest, variables: Row[], logins: Login[]): Built {
 
   // Tokens are added only for the server that gave them, and not to a request that must go without a login
   const own = r.autoToken === false ? undefined : logins.find((l) => l.origin === origin);
-  let headers: [string, string][] = used(r.headers).map(([k, v]) => [k, v]);
+  let headers: [string, string][] = used(r.headers).map(([k, v]) => [k, k.toLowerCase() === 'authorization' ? encodeBasic(v) : v]);
   const has = (name: string) => headers.some(([k]) => k.toLowerCase() === name);
   const without = (name: string) => headers.filter(([k]) => k.toLowerCase() !== name);
   headers = headers.filter(([k, v]) => !(k.toLowerCase() === 'authorization' && /^(bearer)?\s*$/i.test(v)) && !(k.toLowerCase() === 'x-xsrf-token' && !v));
@@ -102,7 +102,13 @@ export function build(r: ApiRequest, variables: Row[], logins: Login[]): Built {
   }
   if (type && !has('content-type')) headers.push(['Content-Type', type]);
 
-  return { request: { method: r.method, url, headers, ...(body !== undefined && { body }) }, missing: [...missing] };
+  return { request: { method: r.method, url, headers, ...(body !== undefined && { body }), ...(r.autoToken === false && { cookies: false }) }, missing: [...missing] };
+}
+
+/** Turns `Basic user:password` into what servers expect. Encoded text has no colon. */
+function encodeBasic(value: string): string {
+  const login = value.match(/^Basic\s+(.*:.*)$/is)?.[1];
+  return login === undefined ? value : `Basic ${btoa(String.fromCharCode(...new TextEncoder().encode(login)))}`;
 }
 
 /** Finds a login token and an XSRF token in an answer */

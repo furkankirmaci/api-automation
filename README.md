@@ -40,21 +40,24 @@ Put the login request first. The app then does the rest:
 - A `token`, `access_token` or `accessToken` in a JSON response is sent as `Authorization: Bearer …` with the next requests to the same server
 - An `XSRF-TOKEN` header or cookie is sent as `X-XSRF-TOKEN` to the same server
 - Cookies are kept and sent back to their own server
+- For a Basic login, write `Basic name:password` as the `Authorization` header. It is encoded when it is sent. Basic logins from Postman are read this way
 - An empty `{{authToken}}` or `{{xsrf_token}}` variable is filled with the token of the server, or else with the newest one. Use it when one server gives the token for another
 
-An `Authorization` header that you set yourself is never replaced. To test a request without a login, turn off the token under its **Headers**. Requests set to No Auth in Postman start that way. Tokens are forgotten when you reload the page.
+An `Authorization` header that you set yourself is never replaced. To test a request without a login, turn off **Send the login** under its **Headers**: then neither the token nor the cookies are sent. Requests set to No Auth in Postman start that way. Tokens are forgotten when you reload the page.
 
 ## Good to know
 
 - TLS certificates are not checked unless you turn that on under **Variables**. This suits test servers with their own certificate
 - A request is given up after 30 seconds
+- The exported or copied log hides passwords, tokens and cookies that it recognizes by their names. Look through it before you share it
+- The app works in one browser tab at a time
 - Your collection, including any passwords in it, is stored in your browser. **Remove** deletes it
 - Pictures in a response are shown, and other files can be saved
-- Not supported: running Postman scripts, file uploads, and logins other than bearer token and API key. The app tells you when a collection uses them
+- Not supported: running Postman scripts, file uploads, and logins other than bearer token, Basic and API key. The app tells you when a collection uses them
 
 ## Troubleshooting
 
-- **401 or 403**: run the login first, and check that no logout comes before the request
+- **401 or 403**: run the login first, and check that no logout comes before the request. A login that needs a cookie from an earlier request, and is set to No Auth in Postman, needs **Send the login** turned on
 - **"The URL has no server"**: give `baseUrl` a value under **Variables**
 - **"Is the server running?"**: the app reached no server at that address
 

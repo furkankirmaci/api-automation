@@ -1,3 +1,4 @@
+import { upgrade } from './postman';
 import type { Collection } from './types';
 
 const KEY = 'api-automation';
@@ -33,21 +34,33 @@ async function use<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) =>
 
 export async function load(): Promise<Saved> {
   try {
-    const saved = await use<Saved | undefined>('readonly', (store) => store.get(KEY));
+    const stored = await use<Saved | undefined>('readonly', (store) => store.get(KEY));
     // Version 2.0 kept it in localStorage, which has little room
-    return saved ?? JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {};
+    const saved: Saved = stored ?? JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {};
+    return saved.collection ? { ...saved, collection: upgrade(saved.collection) } : saved;
   } catch {
     return {};
   }
 }
 
-/** Tokens and answers are not kept. False if the browser could not store it. */
-export async function save(value: Saved): Promise<boolean> {
+let waiting: { value: Saved; onError: () => void; timer: ReturnType<typeof setTimeout> } | undefined;
+
+/** Stores it in a moment, because typing changes it often. Tokens and answers are not kept. */
+export function saveSoon(value: Saved, onError: () => void) {
+  clearTimeout(waiting?.timer);
+  waiting = { value, onError, timer: setTimeout(flush, 300) };
+}
+
+/** Stores now what still waits */
+export async function flush() {
+  if (!waiting) return;
+  const { value, onError, timer } = waiting;
+  waiting = undefined;
+  clearTimeout(timer);
   try {
     await use('readwrite', (store) => store.put(value, KEY));
     localStorage.removeItem(KEY);
-    return true;
   } catch {
-    return false;
+    onError();
   }
 }

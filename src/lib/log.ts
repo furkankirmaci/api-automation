@@ -1,3 +1,4 @@
+import { hideSecrets } from './secrets';
 import { type Result, succeeded } from './types';
 
 export function pretty(text: string): string {
@@ -13,9 +14,9 @@ export const size = (bytes: number) =>
 
 export const time = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(2)} s`);
 
-/** The log as text, oldest first */
+/** The log as text to share, oldest first, without passwords and tokens */
 export function toText(results: Result[]): string {
-  return results
+  return hideSecrets(results)
     .map((r) => {
       const list = (headers: [string, string][]) => headers.map(([k, v]) => `  ${k}: ${v}`).join('\n');
       const parts = [
