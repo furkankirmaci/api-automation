@@ -1,77 +1,94 @@
 # API Automation
 
-Run Postman collections on your own computer. Import a collection, send its requests one by one, or line them up and run them all. Login tokens carry over from one request to the next.
+Test an API with the Postman collection you already have, on your own computer. Import the file, line up its requests, and run them in one go. The app logs in once and uses that login for the requests that follow.
+
+You do not need Postman or an account. Requests go straight from your computer to your API.
 
 ![The app after a run: requests on the left, the request and its response in the middle, the run on the right](docs/screenshot.png)
 
-## Quick start
+## Start
 
 You need [Node.js](https://nodejs.org) 20 or newer.
 
 ```bash
+git clone https://github.com/furkankirmaci/api-automation.git
+cd api-automation
 npm install
 npm start
 ```
 
-The app opens at http://127.0.0.1:4173. Set `PORT` to use another port.
+The app opens at http://127.0.0.1:4173. To use another port, set the `PORT` environment variable.
 
-To try it without an API of your own, start the demo API in a second terminal and choose **Try the example** in the app:
+**No API at hand?** Run `npm run demo` in a second terminal, then choose **Try the example** in the app.
 
-```bash
-npm run demo
-```
+## Your first run
 
-## What you can do
+1. Drop your Postman collection (v2.0 or v2.1) on the page and choose the folders you want.
+2. Open **Variables** and check the values, such as `baseUrl`.
+3. Add requests to the run, with the login first. Drag them into the order you need.
+4. Run them. A request passes when its status is below 400.
 
-- **Import** a Postman collection (v2.0 or v2.1) with the button or by dropping the file, and choose the folders you want
-- **Edit** the method, URL, query, headers and body of each request. Edits are kept in your browser
-- **Send** a request and read the response, its headers, and exactly what was sent
-- **Run** requests in sequence: drag to reorder, set a pause, stop at the first failure, run again
-- **Use variables** such as `{{baseUrl}}` in URLs, headers and bodies
-- **Fill in** path variables such as `/users/:id`
-- **Export** the edited collection back to Postman, or the log as text. Scripts, descriptions, examples and files that the app does not use are kept in the export
+Click any request to change it, send it alone, or see exactly what was sent and what came back.
 
-A request passes when its status is below 400.
+## What it does
 
-## Logins
+| | |
+|---|---|
+| **Runs** | Set a pause between requests, stop at the first failure, run again |
+| **Editing** | Method, URL, path and query values, headers and body, with variables such as `{{baseUrl}}` |
+| **Export** | Save the edited collection for Postman. What the app does not use, such as scripts and examples, stays in the file |
+| **Log** | Copy or export a run as text, with passwords and tokens hidden |
 
-Put the login request first. The app then does the rest:
+## How logins work
 
-- A `token`, `access_token` or `accessToken` in a JSON response is sent as `Authorization: Bearer …` with the next requests to the same server
-- An `XSRF-TOKEN` header or cookie is sent as `X-XSRF-TOKEN` to the same server
-- Cookies are kept and sent back to their own server
-- For a Basic login, write `Basic name:password` as the `Authorization` header. It is encoded when it is sent. Basic logins from Postman are read this way
-- An empty `{{authToken}}` or `{{xsrf_token}}` variable is filled with the token of the server, or else with the newest one. Use it when one server gives the token for another
+After a login request, the app adds what it received to the next requests **to the same server**:
 
-An `Authorization` header that you set yourself is never replaced. To test a request without a login, turn off **Send the login** under its **Headers**: then neither the token nor the cookies are sent. Requests set to No Auth in Postman start that way. Tokens are forgotten when you reload the page.
+| The server gives | The app sends |
+|---|---|
+| `token`, `access_token` or `accessToken` in a JSON response | `Authorization: Bearer …` |
+| `XSRF-TOKEN` as a header or cookie | `X-XSRF-TOKEN` |
+| Cookies | The same cookies |
 
-## Good to know
+- **Your own header wins.** An `Authorization` header that you set is never replaced.
+- **Basic login:** write `Basic name:password` as the `Authorization` header. The app encodes it when it sends the request.
+- **Test without a login:** turn off **Send the login** under the **Headers** of a request. Requests set to No Auth in Postman start that way.
+- **Token for another server:** put `{{authToken}}` or `{{xsrf_token}}` where you need it, and leave the variable empty. The app fills it in.
 
-- TLS certificates are not checked unless you turn that on under **Variables**. This suits test servers with their own certificate
-- A request is given up after 30 seconds
-- The exported or copied log hides passwords, tokens and cookies that it recognizes by their names. Look through it before you share it
-- The app works in one browser tab at a time
-- Your collection, including any passwords in it, is stored in your browser. **Remove** deletes it
-- Pictures in a response are shown, and other files can be saved
-- Not supported: running Postman scripts, file uploads, and logins other than bearer token, Basic and API key. The app tells you when a collection uses them
+## Your data
 
-## Troubleshooting
+- The collection and your edits are stored in your browser, including any passwords in them. **Remove** deletes them.
+- Tokens are not stored. They are gone when you reload the page.
+- The log hides secrets that it recognizes by their names. Look through it before you share it.
+- **TLS certificates are not checked** unless you turn that on under **Variables**. This helps with test servers that have their own certificate.
+- The app accepts connections from your own computer only.
 
-- **401 or 403**: run the login first, and check that no logout comes before the request. A login that needs a cookie from an earlier request, and is set to No Auth in Postman, needs **Send the login** turned on
-- **"The URL has no server"**: give `baseUrl` a value under **Variables**
-- **"Is the server running?"**: the app reached no server at that address
+## Limits
+
+- Postman scripts are not run, so their tests are not checked either.
+- Files cannot be uploaded.
+- Logins other than bearer token, Basic and API key are not supported.
+- A request is given up after 30 seconds.
+- The app works in one browser tab at a time.
+
+The app tells you when a collection uses something that it does not support.
+
+## If something fails
+
+| You see | Try this |
+|---|---|
+| 401 or 403 | Run the login first, and check that no logout comes before the request. If the login itself needs an earlier cookie, turn on **Send the login** for it |
+| "The URL has no server" | Give `baseUrl` a value under **Variables** |
+| "Is the server running?" | Check the address. No server answered there |
 
 ## Development
 
 ```bash
 npm run dev     # reloads when you change the code
-npm run check   # types
+npm run check   # checks the types
 npm test
 ```
 
-The interface is React and TypeScript in `src/`. A small Node server in `server/` sends the requests, because a browser may not call most APIs directly. It accepts connections from your own computer only.
-
-The first version, written in Python, is in `legacy/`.
+The interface in `src/` is written in React and TypeScript. Browsers may not call most APIs directly, so a small Node server in `server/` sends the requests. The first version, written in Python, is in `legacy/`.
 
 ## License
 

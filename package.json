@@ -1,7 +1,7 @@
 {
   "name": "api-automation",
   "version": "2.2.0",
-  "description": "Run Postman collections one request at a time or as an automated sequence",
+  "description": "Test an API with your Postman collection: run its requests in one go, with the login carried over",
   "private": true,
   "type": "module",
   "engines": {
