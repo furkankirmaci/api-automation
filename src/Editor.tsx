@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { pretty } from './lib/log';
 import { splitQuery } from './lib/postman';
-import { type ApiRequest, type BodyType, METHODS } from './lib/types';
+import { pathNames } from './lib/request';
+import { type ApiRequest, type BodyType, METHODS, row } from './lib/types';
 import { Code, IconButton, Rows, Tabs } from './ui';
 
 const BODIES: [BodyType, string][] = [
@@ -24,7 +25,14 @@ interface Props {
 }
 
 export function Editor({ request: r, busy, onChange, onSend, onCancel, onQueue, onCopy, onDelete }: Props) {
-  const [tab, setTab] = useState<'params' | 'headers' | 'body'>(r.bodyType !== 'none' ? 'body' : r.params.length ? 'params' : 'headers');
+  const names = pathNames(r.url);
+  const pathValue = (name: string) => r.pathVars?.find((v) => v.key === name)?.value ?? '';
+  const setPath = (name: string, value: string) => {
+    const old = r.pathVars ?? [];
+    onChange({ pathVars: old.some((v) => v.key === name) ? old.map((v) => (v.key === name ? { ...v, value } : v)) : [...old, row(name, value)] });
+  };
+  const unfilled = names.filter((name) => !pathValue(name)).length;
+  const [tab, setTab] = useState<'params' | 'headers' | 'body'>(unfilled ? 'params' : r.bodyType !== 'none' ? 'body' : r.params.length ? 'params' : 'headers');
   // A pasted query moves to the parameters
   const moveQuery = () => {
     if (!r.url.includes('?')) return;
@@ -67,7 +75,7 @@ export function Editor({ request: r, busy, onChange, onSend, onCancel, onQueue, 
         value={tab}
         onChange={setTab}
         tabs={[
-          { id: 'params', name: 'Query', count: on(r.params) },
+          { id: 'params', name: names.length ? 'Path and query' : 'Query', count: names.length + on(r.params) },
           { id: 'headers', name: 'Headers', count: on(r.headers) },
           { id: 'body', name: 'Body', count: r.bodyType === 'none' ? 0 : r.bodyType === 'json' || r.bodyType === 'text' ? undefined : on(r.form) },
         ]}
@@ -90,8 +98,30 @@ export function Editor({ request: r, busy, onChange, onSend, onCancel, onQueue, 
         )}
       </Tabs>
       <div className="pane">
-        {tab === 'params' && <Rows label="parameter" rows={r.params} onChange={(params) => onChange({ params })} />}
-        {tab === 'headers' && <Rows label="header" rows={r.headers} onChange={(headers) => onChange({ headers })} />}
+        {tab === 'params' && (
+          <>
+            {!!names.length && (
+              <div className="path">
+                {names.map((name) => (
+                  <label key={name}>
+                    <span>:{name}</span>
+                    <input value={pathValue(name)} placeholder="Needs a value" spellCheck={false} onChange={(e) => setPath(name, e.target.value)} />
+                  </label>
+                ))}
+              </div>
+            )}
+            <Rows label="parameter" rows={r.params} onChange={(params) => onChange({ params })} />
+          </>
+        )}
+        {tab === 'headers' && (
+          <>
+            <Rows label="header" rows={r.headers} onChange={(headers) => onChange({ headers })} />
+            <label className="check">
+              <input type="checkbox" checked={r.autoToken !== false} onChange={(e) => onChange({ autoToken: e.target.checked })} />
+              Add the token that this server gave at login
+            </label>
+          </>
+        )}
         {tab === 'body' &&
           (r.bodyType === 'none' ? (
             <p className="quiet">This request has no body.</p>

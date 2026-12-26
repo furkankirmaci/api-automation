@@ -25,6 +25,8 @@ const echo: http.RequestListener = async (req, res) => {
   if (url.pathname === '/loop') return void res.writeHead(302, { Location: '/loop' }).end();
   if (url.pathname === '/slow') return;
   if (url.pathname === '/gzip') return void res.writeHead(200, { 'Content-Encoding': 'gzip' }).end(zlib.gzipSync('günaydın'));
+  if (url.pathname === '/twice') return void res.end(JSON.stringify(req.rawHeaders.filter((_, i, all) => all[i - (i % 2)] === 'X-A')));
+  if (url.pathname === '/data') return void res.writeHead(200, { 'Content-Type': url.searchParams.get('type')! }).end(Buffer.from(url.searchParams.get('hex')!, 'hex'));
   if (url.pathname === '/login') res.setHeader('Set-Cookie', ['s=1; Path=/; HttpOnly', 'evil=1; Domain=example.com']);
   res.end(JSON.stringify({ method: req.method, headers: req.headers, body }));
 };
@@ -65,6 +67,23 @@ it('follows redirects as browsers do', async () => {
   await expect(call('/loop')).rejects.toThrow('redirects');
 });
 it('unpacks', async () => expect((await call('/gzip')).body).toBe('günaydın'));
+it('sends a header twice', async () => {
+  expect((await call('/twice', { headers: [['X-A', '1'], ['x-a', '2']] })).body).toBe('["X-A","1","X-A","2"]');
+});
+it('reads other charsets, and gives files in base64', async () => {
+  const data = async (type: string, hex: string) => {
+    const { body, binary } = await call(`/data?type=${encodeURIComponent(type)}&hex=${hex}`);
+    return binary ?? `text:${body}`;
+  };
+  expect(await data('text/plain; charset=iso-8859-9', 'fefdf0')).toBe('text:şığ');
+  expect(await data('text/plain', 'c59f')).toBe('text:ş');
+  expect(await data('text/plain', 'e9')).toBe('text:é');
+  expect(await data('text/plain; charset=nonsense', 'c59f')).toBe('text:ş');
+  expect(await data('image/png', '89504e47')).toBe('iVBORw==');
+  expect(await data('application/octet-stream', '00ff')).toBe('AP8=');
+  expect(await data('application/octet-stream', '6869')).toBe('text:hi');
+  expect(await data('application/pdf', '')).toBe('text:');
+});
 it('explains failures', async () => {
   await expect(call('/slow', { timeout: 100 })).rejects.toThrow('No answer within 0.1 seconds');
   await expect(send({ method: 'GET', url: 'http://127.0.0.1:1' }, new CookieJar())).rejects.toThrow('Is the server running');

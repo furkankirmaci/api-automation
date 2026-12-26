@@ -137,6 +137,14 @@ main { display: grid; grid-template-columns: 270px minmax(0, 1fr) 310px; }
 .rows input:not([type='checkbox']) { width: 100%; height: 32px; font-family: var(--mono); font-size: 13px; }
 .rows .off input:not([type='checkbox']) { color: var(--quiet); text-decoration: line-through; }
 
+.path { display: grid; gap: 4px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.path label { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px; align-items: center; padding: 0 38px 0 24px; font: 13px var(--mono); }
+.path span { overflow: hidden; text-overflow: ellipsis; padding-left: 11px; }
+.path input { height: 32px; }
+.pane > .check { padding: 4px 12px 12px; }
+.binary { padding: 16px; display: grid; gap: 12px; justify-items: start; }
+.binary img { max-width: 100%; border: 1px solid var(--line); }
+
 .status { font-weight: 600; padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
 .status.good { color: var(--good); background: var(--good-soft); }
 .status.bad { color: var(--bad); background: var(--bad-soft); }
@@ -201,7 +209,10 @@ dialog footer { display: flex; justify-content: flex-end; gap: 8px; width: 100%;
 .check { display: flex; gap: 9px; align-items: center; }
 .warnings { list-style: disc; padding-left: 18px; color: var(--bad); }
 
-.message { position: fixed; bottom: 20px; left: 50%; translate: -50%; background: var(--ink); color: var(--panel); padding: 10px 16px; border-radius: 8px; max-width: calc(100vw - 32px); z-index: 5; }
+.messages { position: fixed; bottom: 20px; left: 50%; translate: -50%; display: grid; gap: 8px; justify-items: center; width: max-content; max-width: calc(100vw - 32px); z-index: 5; }
+.message { display: flex; align-items: center; gap: 14px; background: var(--ink); color: var(--panel); padding: 10px 16px; border-radius: 8px; overflow-wrap: anywhere; }
+.message button { height: 28px; background: none; border-color: currentColor; }
+.message button:hover:not(:disabled) { background: color-mix(in srgb, var(--panel) 18%, transparent); }
 .message.bad { background: var(--bad); }
 .drop { position: fixed; inset: 12px; border: 3px dashed var(--accent); border-radius: 14px; background: color-mix(in srgb, var(--panel) 88%, transparent); display: grid; place-items: center; font-size: 22px; font-weight: 600; pointer-events: none; z-index: 4; }
 

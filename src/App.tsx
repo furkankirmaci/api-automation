@@ -5,21 +5,28 @@ import { Response } from './Response';
 import { Runner, type Step } from './Runner';
 import { Sidebar } from './Sidebar';
 import { clearCookies, send } from './lib/api';
+import { download } from './lib/download';
 import { toText } from './lib/log';
 import { type Imported, exportCollection, importCollection } from './lib/postman';
-import { build, findTokens } from './lib/request';
-import { load, save } from './lib/storage';
-import { type ApiRequest, type Collection, type Result, type Tokens, newId, succeeded } from './lib/types';
+import { addLogin, build, findTokens } from './lib/request';
+import { type Saved, save } from './lib/storage';
+import { type ApiRequest, type Collection, type Login, type Result, newId, succeeded } from './lib/types';
 import { Dialog, IconButton, Rows, Theme } from './ui';
 
 const LOG_LIMIT = 200;
-const saved = load();
-const noTokens: Tokens = { bearer: '', xsrf: '' };
-const blank = (): ApiRequest => ({ id: newId(), name: 'New request', folders: [], method: 'GET', url: '', headers: [], params: [], bodyType: 'none', body: '', form: [] });
+const UNDO_TIME = 10_000;
+const blank = (): ApiRequest => ({ id: newId(), name: 'New request', folders: [], method: 'GET', url: '', headers: [], params: [], bodyType: 'none', body: '', form: [], autoToken: true });
 
 type Open = { dialog: 'variables' | 'remove' } | { dialog: 'import'; found: Imported } | undefined;
 
-export function App() {
+/** What is needed to bring a deleted request back */
+interface Removed {
+  request: ApiRequest;
+  index: number;
+  steps: { step: Step; index: number }[];
+}
+
+export function App({ saved }: { saved: Saved }) {
   const [collection, setCollection] = useState<Collection | undefined>(saved.collection);
   const [selected, setSelected] = useState(saved.selected);
   const [steps, setSteps] = useState<Step[]>(() => (saved.steps ?? []).map((requestId) => ({ id: newId(), requestId })));
@@ -27,7 +34,8 @@ export function App() {
   const [stopOnFailure, setStopOnFailure] = useState(saved.stopOnFailure ?? false);
   const [verifyTls, setVerifyTls] = useState(saved.verifyTls ?? false);
   const [theme, setTheme] = useState(saved.theme ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
-  const [tokens, setTokens] = useState(noTokens);
+  const [tokens, setTokens] = useState<Login[]>([]);
+  const [removed, setRemoved] = useState<Removed>();
   const [results, setResults] = useState<Result[]>([]);
   const [shownId, setShownId] = useState<string>();
   const [busy, setBusy] = useState<string>();
@@ -53,17 +61,23 @@ export function App() {
     return () => clearTimeout(timer);
   }, [message]);
   useEffect(() => {
+    if (!removed) return;
+    const timer = setTimeout(() => setRemoved(undefined), UNDO_TIME);
+    return () => clearTimeout(timer);
+  }, [removed]);
+  useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
   useEffect(() => {
     const timer = setTimeout(() => {
-      const ok = save({ collection, selected, steps: steps.map((s) => s.requestId), delay, stopOnFailure, verifyTls, theme });
-      if (!ok) say('The browser has no room to keep this collection. Export it before you close the page.', true);
+      save({ collection, selected, steps: steps.map((s) => s.requestId), delay, stopOnFailure, verifyTls, theme }).then((ok) => {
+        if (!ok) say('The browser could not store this collection. Export it before you close the page.', true);
+      });
     }, 300);
     return () => clearTimeout(timer);
   }, [collection, selected, steps, delay, stopOnFailure, verifyTls, theme]);
 
-  const keepTokens = (value: Tokens) => {
+  const keepTokens = (value: Login[]) => {
     live.current.tokens = value;
     setTokens(value);
   };
@@ -75,7 +89,7 @@ export function App() {
 
   /** Never throws: what goes wrong is in the result */
   async function execute(r: ApiRequest, signal: AbortSignal): Promise<Result> {
-    const result: Result = { id: newId(), at: Date.now(), requestId: r.id, name: r.name, sent: { method: r.method, url: r.url, headers: {} } };
+    const result: Result = { id: newId(), at: Date.now(), requestId: r.id, name: r.name, sent: { method: r.method, url: r.url, headers: [] } };
     try {
       const { request: outgoing, missing } = build(r, live.current.collection?.variables ?? [], live.current.tokens);
       result.sent = outgoing;
@@ -83,7 +97,7 @@ export function App() {
       result.answer = await send(outgoing, live.current.verifyTls, signal);
       if (succeeded(result)) {
         const found = findTokens(result.answer.headers, result.answer.body);
-        if (found.bearer || found.xsrf) keepTokens({ ...live.current.tokens, ...found });
+        if (found.bearer || found.xsrf) keepTokens(addLogin(live.current.tokens, new URL(result.answer.url).origin, found));
       }
     } catch (error) {
       result.error = (error as Error).message;
@@ -137,7 +151,8 @@ export function App() {
     setSteps([]);
     setResults([]);
     setShownId(undefined);
-    keepTokens(noTokens);
+    setRemoved(undefined);
+    keepTokens([]);
     clearCookies().catch(() => {});
     setOpen(undefined);
   }
@@ -158,8 +173,17 @@ export function App() {
     const rest = collection!.requests.filter((x) => x.id !== r.id);
     setCollection({ ...collection!, requests: rest });
     setSteps(steps.filter((s) => s.requestId !== r.id));
-    setSelected(rest[Math.min(collection!.requests.indexOf(r), rest.length - 1)]?.id);
+    const index = collection!.requests.indexOf(r);
+    setRemoved({ request: r, index, steps: steps.map((step, i) => ({ step, index: i })).filter((s) => s.step.requestId === r.id) });
+    setSelected(rest[Math.min(index, rest.length - 1)]?.id);
     setShownId(undefined);
+  }
+
+  function undo({ request: r, index, steps: gone }: Removed) {
+    setCollection((c) => c && { ...c, requests: c.requests.toSpliced(index, 0, r) });
+    setSteps((all) => gone.reduce((list, s) => list.toSpliced(s.index, 0, s.step), all));
+    select(r.id);
+    setRemoved(undefined);
   }
 
   const queue = (ids: string[]) => {
@@ -173,6 +197,8 @@ export function App() {
       () => say('The browser did not allow copying.', true),
     );
 
+  const hasToken = tokens.some((l) => l.bearer);
+  const hasXsrf = tokens.some((l) => l.xsrf);
   const missing = !!collection && collection.variables.some((v) => v.on && v.key && !v.value && !/token/i.test(v.key));
 
   return (
@@ -205,8 +231,8 @@ export function App() {
           <div className="actions">
             {collection && (
               <>
-                <span className={`login ${tokens.bearer || tokens.xsrf ? 'yes' : ''}`} title="Tokens from responses are added to the next requests">
-                  {tokens.bearer && tokens.xsrf ? 'Token and XSRF set' : tokens.bearer ? 'Token set' : tokens.xsrf ? 'XSRF set' : 'No token'}
+                <span className={`login ${tokens.length ? 'yes' : ''}`} title={tokens.length ? `From ${tokens.map((l) => l.origin).join(', ')}` : 'A token from a response is added to the next requests to the same server'}>
+                  {hasToken && hasXsrf ? 'Token and XSRF set' : hasToken ? 'Token set' : hasXsrf ? 'XSRF set' : 'No token'}
                 </span>
                 <button type="button" onClick={() => setOpen({ dialog: 'variables' })}>
                   Variables{missing && <b className="dot" title="A variable has no value" />}
@@ -249,7 +275,7 @@ export function App() {
                   onSend={sendOne}
                   onCancel={() => abort.current?.abort()}
                   onQueue={() => queue([request.id])}
-                  onCopy={() => add({ ...structuredClone(request), id: newId(), name: `${request.name} copy` }, request.id)}
+                  onCopy={() => add(copyOf(request), request.id)}
                   onDelete={() => remove(request)}
                 />
               ) : (
@@ -327,7 +353,7 @@ export function App() {
                 type="button"
                 disabled={running}
                 onClick={() => {
-                  keepTokens(noTokens);
+                  keepTokens([]);
                   clearCookies().then(() => say('Tokens and cookies cleared'), (e: Error) => say(e.message, true));
                 }}
               >
@@ -353,12 +379,28 @@ export function App() {
           </Dialog>
         )}
         {dropping && <div className="drop">Drop the collection to import it</div>}
-        <div className={`message ${message?.bad ? 'bad' : ''}`} role="status" hidden={!message}>
-          {message?.text}
+        <div className="messages" role="status">
+          {removed && (
+            <div className="message">
+              {removed.request.name} deleted
+              <button type="button" onClick={() => undo(removed)}>
+                Undo
+              </button>
+            </div>
+          )}
+          {message && <div className={`message ${message.bad ? 'bad' : ''}`}>{message.text}</div>}
         </div>
       </div>
     </Theme.Provider>
   );
+}
+
+function copyOf(r: ApiRequest): ApiRequest {
+  const copy = { ...structuredClone(r), id: newId(), name: `${r.name} copy` };
+  // Postman tells requests apart by these
+  delete copy.source?.id;
+  delete copy.source?._postman_id;
+  return copy;
 }
 
 const TOP = 'Not in a folder';
@@ -402,7 +444,7 @@ function ImportDialog({ found, replaces, onClose, onImport }: { found: Imported;
         <button type="button" onClick={onClose}>
           Cancel
         </button>
-        <button type="button" className="primary" disabled={!requests.length} onClick={() => onImport({ ...collection, requests })}>
+        <button type="button" className="primary" disabled={!requests.length} onClick={() => onImport({ ...collection, requests, folders: collection.folders?.filter((f) => chosen.has(f.path[0])) })}>
           Import {requests.length} {requests.length === 1 ? 'request' : 'requests'}
         </button>
       </footer>
@@ -415,11 +457,3 @@ const pause = (ms: number, signal: AbortSignal) =>
     const timer = setTimeout(done, ms);
     signal.addEventListener('abort', () => (clearTimeout(timer), done()), { once: true });
   });
-
-function download(name: string, text: string, type: string) {
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([text], { type }));
-  link.download = name.replace(/[\\/:*?"<>|]/g, '-');
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-}

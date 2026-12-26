@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { load } from './lib/storage';
 import './style.css';
 
-createRoot(document.getElementById('root')!).render(<App />);
+load().then((saved) => createRoot(document.getElementById('root')!).render(<App saved={saved} />));

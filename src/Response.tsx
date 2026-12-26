@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { download } from './lib/download';
 import { pretty, size, time } from './lib/log';
-import { type Result, succeeded } from './lib/types';
+import { type Answer, type Result, succeeded } from './lib/types';
 import { Code, Method, Tabs } from './ui';
 
 export const Status = ({ result: r }: { result: Result }) => (
@@ -17,6 +18,31 @@ const Headers = ({ list }: { list: [string, string][] }) => (
     ))}
   </dl>
 );
+
+function Binary({ answer, data }: { answer: Answer; data: string }) {
+  const type = answer.headers.find(([k]) => k.toLowerCase() === 'content-type')?.[1].split(';')[0].trim() || 'application/octet-stream';
+  const name = decodeName(new URL(answer.url).pathname.split('/').pop() ?? '') || 'response';
+  const save = () => download(name, Uint8Array.from(atob(data), (c) => c.charCodeAt(0)), type);
+  return (
+    <div className="binary">
+      <p>
+        {type}, {size(answer.size)}
+      </p>
+      <button type="button" onClick={save}>
+        Save file
+      </button>
+      {type.startsWith('image/') && <img src={`data:${type};base64,${data}`} alt="The picture in the response" />}
+    </div>
+  );
+}
+
+function decodeName(text: string) {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
 
 interface Props {
   results: Result[];
@@ -100,13 +126,15 @@ export function Response({ results, shown: r, busy, onShow, onClear, onCopy, onE
             {a?.redirects.map((x, i) => (
               <p className="quiet" key={i}>{`${x.status} redirect from ${x.url}`}</p>
             ))}
-            <Headers list={Object.entries(r.sent.headers)} />
+            <Headers list={r.sent.headers} />
             {r.sent.body && <pre>{pretty(r.sent.body)}</pre>}
           </div>
         ) : r.error ? (
           <p className="problem">{r.error}</p>
         ) : tab === 'headers' ? (
           <Headers list={a!.headers} />
+        ) : a!.binary ? (
+          <Binary answer={a!} data={a!.binary} />
         ) : text ? (
           <Code label="Response body" language={isJson ? 'json' : 'text'} value={text} />
         ) : (

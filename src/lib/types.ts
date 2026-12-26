@@ -1,8 +1,12 @@
+export type Json = Record<string, any>;
+
 export interface Row {
   id: string;
   key: string;
   value: string;
   on: boolean;
+  /** Made from the login settings of the collection, not from its headers or query */
+  fromAuth?: boolean;
 }
 
 export type BodyType = 'none' | 'json' | 'text' | 'urlencoded' | 'form';
@@ -20,12 +24,29 @@ export interface ApiRequest {
   bodyType: BodyType;
   body: string;
   form: Row[];
+  /** Values for parts of the path such as :id */
+  pathVars?: Row[];
+  /** Off: do not add the token of the server by itself, to test without a login */
+  autoToken?: boolean;
+  /** The item of the imported file, so that an export keeps what this app does not show */
+  source?: Json;
 }
 
 export interface Collection {
   name: string;
   requests: ApiRequest[];
   variables: Row[];
+  /** The imported file without its items */
+  source?: Json;
+  /** The folders of the imported file without their items */
+  folders?: Folder[];
+}
+
+export interface Folder {
+  path: string[];
+  /** The request that comes before it in the file */
+  after?: string;
+  source: Json;
 }
 
 export interface Tokens {
@@ -33,11 +54,17 @@ export interface Tokens {
   xsrf: string;
 }
 
+/** Tokens belong to the server that gave them */
+export interface Login extends Tokens {
+  origin: string;
+}
+
 /** What goes to the server of this app */
 export interface Outgoing {
   method: string;
   url: string;
-  headers: Record<string, string>;
+  /** A name may occur more than once */
+  headers: [string, string][];
   body?: string;
 }
 
@@ -46,6 +73,8 @@ export interface Answer {
   statusText: string;
   headers: [string, string][];
   body: string;
+  /** The body in base64 if it is not text, and then body is empty */
+  binary?: string;
   size: number;
   ms: number;
   url: string;

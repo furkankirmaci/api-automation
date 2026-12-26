@@ -1,6 +1,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import zlib from 'node:zlib';
+import { readBody } from './text.mjs';
 
 const MAX_BODY = 20 * 1024 * 1024;
 const MAX_REDIRECTS = 10;
@@ -11,7 +12,7 @@ export async function send({ method, url, headers = {}, body, verifyTls = false,
   const started = performance.now();
   const signal = AbortSignal.timeout(timeout);
   let target = parse(url);
-  headers = { ...headers };
+  headers = group(headers);
   const redirects = [];
   for (;;) {
     const res = await once({ method, target, headers, body, verifyTls, signal, timeout }, jar);
@@ -42,6 +43,17 @@ function parse(url) {
   }
   if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('The URL must start with http:// or https://');
   return parsed;
+}
+
+/** Takes an object, or a list of pairs in which a name may occur more than once */
+function group(headers) {
+  const result = {};
+  for (const [name, value] of Array.isArray(headers) ? headers : Object.entries(headers)) {
+    const key = Object.keys(result).find((k) => k.toLowerCase() === name.toLowerCase());
+    if (key) result[key] = [result[key], value].flat();
+    else result[name] = value;
+  }
+  return result;
 }
 
 function drop(headers, names) {
@@ -84,7 +96,7 @@ function once({ method, target, headers, body, verifyTls, signal, timeout }, jar
               headers: res.headers,
               list,
               size,
-              body: decode(Buffer.concat(chunks), res.headers['content-encoding']).toString('utf8'),
+              ...readBody(decode(Buffer.concat(chunks), res.headers['content-encoding']), res.headers['content-type']),
             });
           });
         },

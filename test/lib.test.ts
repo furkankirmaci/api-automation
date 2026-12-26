@@ -2,15 +2,16 @@ import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { expect } from 'expect';
 import { exportCollection, importCollection, splitQuery } from '../src/lib/postman';
-import { build, findTokens } from '../src/lib/request';
-import { type ApiRequest, row } from '../src/lib/types';
+import { addLogin, build, findTokens } from '../src/lib/request';
+import { type ApiRequest, type Json, type Login, row } from '../src/lib/types';
 
-const none = { bearer: '', xsrf: '' };
+const none: Login[] = [];
 const request = (over: Partial<ApiRequest> = {}): ApiRequest => ({
   id: '1', name: 'r', folders: [], method: 'GET', url: 'http://x.test/a', headers: [], params: [], bodyType: 'none', body: '', form: [], ...over,
 });
 const load = (item: unknown[], more = {}) => importCollection(JSON.stringify({ info: { name: 'c' }, item, ...more }));
-const plain = (r: ApiRequest) => JSON.parse(JSON.stringify(r, (k, v) => (k === 'id' ? undefined : v)));
+const plain = (r: ApiRequest) => JSON.parse(JSON.stringify(r, (k, v) => (['id', 'source', 'pathVars', 'autoToken'].includes(k) ? undefined : v)));
+const exported = (c: Parameters<typeof exportCollection>[0]): Json => JSON.parse(exportCollection(c));
 
 describe('import', () => {
   it('reads the demo collection', () => {
@@ -51,7 +52,9 @@ describe('import', () => {
   });
   it('fills in path variables and builds a URL without raw', () => {
     const url = { protocol: 'https', host: ['api', 'x', 'test'], port: '81', path: ['u', ':id', 'z'], variable: [{ key: 'id', value: '$&7' }] };
-    expect(load([{ name: 'r', request: { url } }]).collection.requests[0].url).toBe('https://api.x.test:81/u/$&7/z');
+    const [r] = load([{ name: 'r', request: { url } }]).collection.requests;
+    expect(r.url).toBe('https://api.x.test:81/u/:id/z');
+    expect(build(r, [], none).request.url).toBe('https://api.x.test:81/u/$&7/z');
   });
 });
 
@@ -69,6 +72,87 @@ describe('export', () => {
   });
 });
 
+describe('export of what the app does not show', () => {
+  const list = (value: string) => [{ key: 'token', value, type: 'string' }];
+  const file = {
+    info: { name: 'c', description: 'about', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' },
+    event: [{ listen: 'prerequest', script: { exec: ['all()'] } }],
+    auth: { type: 'bearer', bearer: list('{{t}}') },
+    variable: [{ key: 'baseUrl', value: 'http://x', description: 'server' }],
+    item: [
+      {
+        name: 'F',
+        description: 'folder',
+        event: [{ listen: 'test', script: { exec: ['folder()'] } }],
+        auth: { type: 'oauth2', oauth2: [] },
+        item: [
+          {
+            name: 'full',
+            id: 'one',
+            event: [{ listen: 'test', script: { exec: ['pm.test()'] } }],
+            request: {
+              description: 'text',
+              method: 'POST',
+              auth: { type: 'basic', basic: [{ key: 'username', value: 'u' }] },
+              header: [{ key: 'A', value: '1', description: 'why' }, { key: 'B', value: '2', disabled: true }],
+              body: { mode: 'formdata', formdata: [{ key: 'f', type: 'file', src: 'a.png' }, { key: 't', value: '1', type: 'text' }] },
+              url: { raw: 'http://x/:id?q=1', protocol: 'http', host: ['x'], path: [':id'], query: [{ key: 'q', value: '1', description: 'q' }], variable: [{ key: 'id', value: '7', description: 'i' }] },
+            },
+            response: [{ name: 'example', code: 200 }],
+          },
+        ],
+      },
+      { name: 'Empty', item: [] },
+      { name: 'inherits', request: { method: 'GET', header: [], url: 'http://x/a' }, response: [] },
+      { name: 'open', request: { method: 'GET', header: [], auth: { type: 'noauth' }, url: 'http://x/b' }, response: [] },
+    ],
+  };
+  const open = () => importCollection(JSON.stringify(file)).collection;
+
+  it('gives an unedited file back unchanged', () => expect(exported(open())).toEqual(file));
+
+  it('changes only what was edited', () => {
+    const c = open();
+    const r = c.requests[0];
+    r.headers[0].value = 'new';
+    r.form[0].value = 'new';
+    r.params[0].value = 'new';
+    const want = structuredClone(file) as Json;
+    const request = want.item[0].item[0].request;
+    request.header[0].value = 'new';
+    request.body.formdata = [{ key: 't', value: 'new', type: 'text' }, { key: 'f', type: 'file', src: 'a.png' }];
+    Object.assign(request.url, { raw: 'http://x/:id?q=new', query: [{ key: 'q', value: 'new', description: 'q' }] });
+    expect(exported(c)).toEqual(want);
+  });
+
+  it('keeps an edited login', () => {
+    const c = open();
+    c.requests[1].headers[0].value = 'Bearer mine';
+    const out = exported(c).item[2].request;
+    expect([out.auth, out.header]).toEqual([{ type: 'noauth' }, [{ key: 'Authorization', value: 'Bearer mine' }]]);
+  });
+
+  it('writes the switch for the token as No Auth, and back', () => {
+    const c = open();
+    expect(c.requests.map((r) => r.autoToken)).toEqual([true, true, false]);
+    c.requests[1].autoToken = false;
+    c.requests[1].headers = [];
+    expect(importCollection(exportCollection(c)).collection.requests.map((r) => [r.autoToken, r.headers.length])).toEqual([[true, 2], [false, 0], [false, 0]]);
+  });
+
+  it('turns the login settings of format 2.0 into those of 2.1', () => {
+    const { collection } = load([{ name: 'r', request: { url: 'x', auth: { type: 'basic', basic: { username: 'u' } } } }], { auth: { type: 'bearer', bearer: { token: 'T' } } });
+    const out = exported(collection);
+    expect([out.auth.bearer, out.item[0].request.auth.basic]).toEqual([list('T'), [{ key: 'username', value: 'u', type: 'string' }]]);
+  });
+
+  it('keeps folders with the same name apart', () => {
+    const r = { name: 'r', request: { url: 'x' } };
+    const { collection } = load([{ name: 'A', description: '1', item: [r] }, { name: 'A', description: '2', item: [r] }]);
+    expect(exported(collection).item.map((f: Json) => [f.name, f.description, f.item.length])).toEqual([['A', '1', 1], ['A (2)', '2', 1]]);
+  });
+});
+
 describe('build', () => {
   const vars = [row('baseUrl', 'http://localhost:5000'), row('id', '{{deep}}'), row('deep', '7'), row('authToken', '')];
   it('puts variables in, also in other variables', () => {
@@ -80,24 +164,49 @@ describe('build', () => {
     expect(build(request({ url: 'http://x/{{a}}' }), [row('a', '{{a}}')], none).request.url).toContain('http://x/');
   });
   it('adds the tokens, but does not replace a login that is set', () => {
-    const tokens = { bearer: 'T', xsrf: 'X' };
+    const tokens = [{ origin: 'http://x.test', bearer: 'T', xsrf: 'X' }];
     const auth = (value?: string) => build(request({ headers: value === undefined ? [] : [row('authorization', value)] }), vars, tokens).request.headers;
-    expect(auth()).toEqual({ Authorization: 'Bearer T', 'X-XSRF-TOKEN': 'X' });
-    expect(auth('Bearer {{authToken}}').authorization).toBe('Bearer T');
-    expect(auth('Bearer ').Authorization).toBe('Bearer T');
-    expect(auth('Basic abc').authorization).toBe('Basic abc');
+    expect(auth()).toEqual([['Authorization', 'Bearer T'], ['X-XSRF-TOKEN', 'X']]);
+    expect(auth('Bearer {{authToken}}')[0]).toEqual(['authorization', 'Bearer T']);
+    expect(auth('Bearer ')[0]).toEqual(['Authorization', 'Bearer T']);
+    expect(auth('Basic abc')).toEqual([['authorization', 'Basic abc'], ['X-XSRF-TOKEN', 'X']]);
   });
   it('sends no empty login and names what is missing', () => {
     const b = build(request({ headers: [row('Authorization', 'Bearer {{authToken}}'), row('X-XSRF-TOKEN', '{{xsrf_token}}')] }), vars, none);
-    expect(b.request.headers).toEqual({});
+    expect(b.request.headers).toEqual([]);
     expect(b.missing).toEqual(['authToken', 'xsrf_token']);
+  });
+  it('gives a token only to the server that it came from', () => {
+    const logins = addLogin(addLogin([], 'https://a.test', { bearer: 'A' }), 'https://b.test', { bearer: 'B' });
+    const sent = (url: string, value?: string) => build(request({ url, headers: value ? [row('Authorization', value)] : [] }), [], logins).request.headers.map((h) => h[1]);
+    expect(sent('https://a.test/x')).toEqual(['Bearer A']);
+    expect(sent('https://b.test/x')).toEqual(['Bearer B']);
+    expect(sent('https://c.test/x')).toEqual([]);
+    expect(sent('http://a.test/x')).toEqual([]);
+    expect(sent('https://a.test/x', 'Bearer {{authToken}}')).toEqual(['Bearer A']);
+    expect(sent('https://c.test/x', 'Bearer {{authToken}}')).toEqual(['Bearer B']);
+  });
+  it('sends no token with a request that must go without', () => {
+    const { collection } = load([{ name: 'r', request: { url: 'http://x.test/a', auth: { type: 'noauth' } } }]);
+    expect(build(collection.requests[0], [], [{ origin: 'http://x.test', bearer: 'T', xsrf: 'X' }]).request.headers).toEqual([]);
+  });
+  it('keeps headers that occur twice', () => {
+    expect(build(request({ headers: [row('X', '1'), row('X', '2')] }), [], none).request.headers).toEqual([['X', '1'], ['X', '2']]);
+  });
+  it('fills in the path, and does not send it unfilled', () => {
+    const r = request({ url: 'http://x.test:81/u/:id/:part?t=:no', pathVars: [row('id', '{{deep}}'), row('part', 'a b?')] });
+    expect(build(r, vars, none).request.url).toBe('http://x.test:81/u/7/a%20b%3F?t=:no');
+    expect(() => build({ ...r, pathVars: [] }, vars, none)).toThrow('needs a value for :id');
+  });
+  it('names the empty variable that breaks the JSON', () => {
+    expect(() => build(request({ bodyType: 'json', body: '{"id": {{userId}}}' }), vars, none)).toThrow('no value: userId');
   });
   it('makes bodies', () => {
     const json = build(request({ bodyType: 'json', body: '{"id": {{deep}}}' }), vars, none).request;
-    expect([json.body, json.headers['Content-Type']]).toEqual(['{"id": 7}', 'application/json']);
+    expect([json.body, json.headers]).toEqual(['{"id": 7}', [['Content-Type', 'application/json']]]);
     expect(build(request({ bodyType: 'urlencoded', form: [row('a', 'b c')] }), vars, none).request.body).toBe('a=b+c');
     const form = build(request({ bodyType: 'form', form: [row('a', '1')], headers: [row('Content-Type', 'multipart/form-data')] }), vars, none).request;
-    const boundary = form.headers['Content-Type'].split('boundary=')[1];
+    const boundary = form.headers[0][1].split('boundary=')[1];
     expect(form.body).toBe(`--${boundary}\r\nContent-Disposition: form-data; name="a"\r\n\r\n1\r\n--${boundary}--\r\n`);
   });
   it('explains mistakes', () => {

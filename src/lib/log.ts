@@ -21,14 +21,14 @@ export function toText(results: Result[]): string {
       const parts = [
         `${succeeded(r) ? 'OK    ' : 'FAILED'}  ${new Date(r.at).toLocaleString()}  ${r.name}`,
         `${r.sent.method} ${r.sent.url}`,
-        `Request headers:\n${list(Object.entries(r.sent.headers))}`,
+        `Request headers:\n${list(r.sent.headers)}`,
       ];
       if (r.sent.body) parts.push(`Request body:\n${pretty(r.sent.body)}`);
       if (r.error) parts.push(`Error: ${r.error}`);
       if (r.answer) {
         const a = r.answer;
         parts.push(`Status: ${a.status} ${a.statusText}, ${time(a.ms)}, ${size(a.size)}`);
-        parts.push(`Response headers:\n${list(a.headers)}`, `Response body:\n${pretty(a.body) || '(empty)'}`);
+        parts.push(`Response headers:\n${list(a.headers)}`, `Response body:\n${a.binary ? '(not text)' : pretty(a.body) || '(empty)'}`);
       }
       return parts.join('\n\n');
     })

@@ -28,7 +28,8 @@ npm run demo
 - **Send** a request and read the response, its headers, and exactly what was sent
 - **Run** requests in sequence: drag to reorder, set a pause, stop at the first failure, run again
 - **Use variables** such as `{{baseUrl}}` in URLs, headers and bodies
-- **Export** the edited collection back to Postman, or the log as text
+- **Fill in** path variables such as `/users/:id`
+- **Export** the edited collection back to Postman, or the log as text. Scripts, descriptions, examples and files that the app does not use are kept in the export
 
 A request passes when its status is below 400.
 
@@ -36,19 +37,20 @@ A request passes when its status is below 400.
 
 Put the login request first. The app then does the rest:
 
-- A `token`, `access_token` or `accessToken` in a JSON response is sent as `Authorization: Bearer …` with the next requests
-- An `XSRF-TOKEN` header or cookie is sent as `X-XSRF-TOKEN`
+- A `token`, `access_token` or `accessToken` in a JSON response is sent as `Authorization: Bearer …` with the next requests to the same server
+- An `XSRF-TOKEN` header or cookie is sent as `X-XSRF-TOKEN` to the same server
 - Cookies are kept and sent back to their own server
-- An empty `{{authToken}}` or `{{xsrf_token}}` variable is filled with these tokens
+- An empty `{{authToken}}` or `{{xsrf_token}}` variable is filled with the token of the server, or else with the newest one. Use it when one server gives the token for another
 
-An `Authorization` header that you set yourself is never replaced. Tokens are added to requests to every server in the collection, so clear them under **Variables** before you switch to another API. They are forgotten when you reload the page.
+An `Authorization` header that you set yourself is never replaced. To test a request without a login, turn off the token under its **Headers**. Requests set to No Auth in Postman start that way. Tokens are forgotten when you reload the page.
 
 ## Good to know
 
 - TLS certificates are not checked unless you turn that on under **Variables**. This suits test servers with their own certificate
 - A request is given up after 30 seconds
 - Your collection, including any passwords in it, is stored in your browser. **Remove** deletes it
-- Not supported: Postman scripts, file uploads, and logins other than bearer token and API key. The app tells you when a collection uses them
+- Pictures in a response are shown, and other files can be saved
+- Not supported: running Postman scripts, file uploads, and logins other than bearer token and API key. The app tells you when a collection uses them
 
 ## Troubleshooting
 
