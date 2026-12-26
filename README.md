@@ -1,14 +1,14 @@
 # API Automation
 
-Test an API with the Postman collection you already have, on your own computer. Import the file, line up its requests, and run them in one go. The app logs in once and uses that login for the requests that follow.
+**Run your whole Postman collection with one click, on your own computer.**
 
-You do not need Postman or an account. Requests go straight from your computer to your API.
+Import your collection, put the requests in order and press **Run all**. The app logs in for you, sends each request, and shows what passed and what failed. No Postman and no account needed.
 
 ![The app after a run: requests on the left, the request and its response in the middle, the run on the right](docs/screenshot.png)
 
-## Start
+## Install
 
-You need [Node.js](https://nodejs.org) 20 or newer.
+Install [Node.js](https://nodejs.org) 20 or newer, then run:
 
 ```bash
 git clone https://github.com/furkankirmaci/api-automation.git
@@ -17,76 +17,83 @@ npm install
 npm start
 ```
 
-The app opens at http://127.0.0.1:4173. To use another port, set the `PORT` environment variable.
+Your browser opens the app at http://127.0.0.1:4173.
 
-**No API at hand?** Run `npm run demo` in a second terminal, then choose **Try the example** in the app.
+**Just want to look around?** Run `npm run demo` in a second terminal and click **Try the example**. You get a small demo API with ten requests.
 
-## Your first run
+## Use it
 
-1. Drop your Postman collection (v2.0 or v2.1) on the page and choose the folders you want.
-2. Open **Variables** and check the values, such as `baseUrl`.
-3. Add requests to the run, with the login first. Drag them into the order you need.
-4. Run them. A request passes when its status is below 400.
+1. **Import** your collection: drop the file that you exported from Postman on the page.
+2. **Set the address** of your API under **Variables**, usually `baseUrl`.
+3. **Build the run:** click **+** next to each request you want. Put the login first.
+4. **Press Run all.** Green passed, red failed. Click a request to see what was sent and what came back.
 
-Click any request to change it, send it alone, or see exactly what was sent and what came back.
+You can also change any request and send it alone. **Export** saves your changes as a Postman collection.
 
-## What it does
+## Why use it
 
-- **Runs:** Set a pause between requests, stop at the first failure, run again
-- **Editing:** Method, URL, path and query values, headers and body, with variables such as `{{baseUrl}}`
-- **Export:** Save the edited collection for Postman. What the app does not use, such as scripts and examples, stays in the file
-- **Log:** Copy or export a run as text, with passwords and tokens hidden
+- **Log in once.** Tokens and cookies from the login go along with the requests that follow, to the same server only.
+- **Find the failure fast.** Stop at the first error, fix the request, and run again.
+- **Share results safely.** Passwords and tokens are hidden when you copy or export the log.
+- **Keep it private.** Your collection stays in your browser, and requests go straight from your computer to your API.
 
-## How logins work
+## Before you rely on it
 
-After a login request, the app adds what it received to the next requests **to the same server**:
+- A request passes when its status is below 400. Test scripts from Postman are not run.
+- File uploads and OAuth logins are not supported. The app warns you when a collection uses them.
+- TLS certificates are not checked unless you turn that on under **Variables**.
+- Passwords in your collection are stored in your browser. **Remove** deletes them.
 
-| The server gives | The app sends |
-|---|---|
-| `token`, `access_token` or `accessToken` in a JSON response | `Authorization: Bearer …` |
-| `XSRF-TOKEN` as a header or cookie | `X-XSRF-TOKEN` |
-| Cookies | The same cookies |
+## Help
 
-- **Your own header wins.** An `Authorization` header that you set is never replaced.
-- **Basic login:** write `Basic name:password` as the `Authorization` header. The app encodes it when it sends the request.
-- **Test without a login:** turn off **Send the login** under the **Headers** of a request. Requests set to No Auth in Postman start that way.
-- **Token for another server:** put `{{authToken}}` or `{{xsrf_token}}` where you need it, and leave the variable empty. The app fills it in.
+<details>
+<summary>I get 401 or 403</summary>
 
-## Your data
+Run the login first, and check that no logout comes before the request. If the login itself needs a cookie from an earlier request, open its **Headers** and turn on **Send the login**.
+</details>
 
-- The collection and your edits are stored in your browser, including any passwords in them. **Remove** deletes them.
-- Tokens are not stored. They are gone when you reload the page.
-- The log hides secrets that it recognizes by their names. Look through it before you share it.
-- **TLS certificates are not checked** unless you turn that on under **Variables**. This helps with test servers that have their own certificate.
-- The app accepts connections from your own computer only.
+<details>
+<summary>It says "The URL has no server" or "Is the server running?"</summary>
 
-## Limits
+For the first, give `baseUrl` a value under **Variables**. For the second, check the address: no server answered there.
+</details>
 
-- Postman scripts are not run, so their tests are not checked either.
-- Files cannot be uploaded.
-- Logins other than bearer token, Basic and API key are not supported.
-- A request is given up after 30 seconds.
-- The app works in one browser tab at a time.
+<details>
+<summary>How do I test a request without a login?</summary>
 
-The app tells you when a collection uses something that it does not support.
+Open its **Headers** and turn off **Send the login**. Then neither the token nor the cookies are sent. Requests set to No Auth in Postman start that way.
+</details>
 
-## If something fails
+<details>
+<summary>How do I use a user name and password (Basic)?</summary>
 
-| You see | Try this |
-|---|---|
-| 401 or 403 | Run the login first, and check that no logout comes before the request. If the login itself needs an earlier cookie, turn on **Send the login** for it |
-| "The URL has no server" | Give `baseUrl` a value under **Variables** |
-| "Is the server running?" | Check the address. No server answered there |
+Add the header `Authorization` with the value `Basic name:password`. The app encodes it for you. Basic logins in your collection are read automatically.
+</details>
 
-## Development
+<details>
+<summary>Which tokens does the app find by itself?</summary>
 
-```bash
-npm run dev     # reloads when you change the code
-npm run check   # checks the types
-npm test
-```
+- `token`, `access_token` or `accessToken` in a JSON response. It is sent as `Authorization: Bearer …`
+- `XSRF-TOKEN` in a header or cookie. It is sent as `X-XSRF-TOKEN`
 
-The interface in `src/` is written in React and TypeScript. Browsers may not call most APIs directly, so a small Node server in `server/` sends the requests. The first version, written in Python, is in `legacy/`.
+An `Authorization` header that you set yourself is never replaced. To use a token on another server, write `{{authToken}}` or `{{xsrf_token}}` where you need it and leave the variable empty. Tokens are forgotten when you reload the page.
+</details>
+
+<details>
+<summary>What else should I know?</summary>
+
+- Collections in the Postman formats v2.0 and v2.1 work. Scripts and examples in them are kept when you export
+- A request is given up after 30 seconds
+- The app works in one browser tab at a time
+- The log hides secrets that it recognizes by their names, so look through it before you share it
+- To use another port, set the `PORT` environment variable
+</details>
+
+## For developers
+
+`npm run dev` reloads the app when you change the code, `npm run check` checks the types, and `npm test` runs the tests.
+
+The interface in `src/` is React and TypeScript. The small Node server in `server/` sends the requests, because browsers may not call most APIs directly. It accepts connections from your own computer only. The first version, in Python, is in `legacy/`.
 
 ## License
 
